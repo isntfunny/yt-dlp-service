@@ -1,0 +1,48 @@
+name: Release an versioner melden
+
+on:
+  push:
+    branches: [master]
+  workflow_call:
+    inputs:
+      commit:
+        required: true
+        type: string
+    secrets:
+      VERSIONER_TOKEN:
+        required: true
+      VERSIONER_PACKAGES_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Release melden
+        continue-on-error: true
+        env:
+          VERSIONER_URL: ${{ vars.VERSIONER_URL }}
+          VERSIONER_TOKEN: ${{ secrets.VERSIONER_TOKEN }}
+          VERSIONER_PACKAGES_TOKEN: ${{ secrets.VERSIONER_PACKAGES_TOKEN }}
+          VERSIONER_COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          reg=//git.isntlab.de/TecFriends/versioner/~npm/
+          npmrc=$(mktemp)
+          trap 'rm -f -- "$npmrc"' EXIT
+          printf '@versioner:registry=https:%s\n%s:_authToken=%s\n' "$reg" "$reg" "$VERSIONER_PACKAGES_TOKEN" > "$npmrc"
+          NPM_CONFIG_USERCONFIG="$npmrc" npm install --global --no-audit --no-fund @versioner/cli@0.1.0-alpha.1
+          versioner release --project yt-dlp-service

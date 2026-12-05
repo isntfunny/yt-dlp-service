@@ -19,6 +19,8 @@ concurrency:
 jobs:
   bump:
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.pushed.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,3 +58,24 @@ jobs:
           git add requirements.txt
           git commit -m "build(deps): $(echo "$CHANGES" | paste -sd ',' - | sed 's/,/, /g')" -m "$CHANGES"
           git push
+
+      - name: Gepushten Commit erfassen
+        id: pushed
+        if: steps.bump.outputs.changes != '' && github.ref == 'refs/heads/master'
+        continue-on-error: true
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  # Pushes mit GITHUB_TOKEN starten keinen Push-Workflow.
+  versioner:
+    needs: bump
+    if: needs.bump.outputs.commit != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/versioner.yml
+    with:
+      commit: ${{ needs.bump.outputs.commit }}
+    secrets:
+      VERSIONER_TOKEN: ${{ secrets.VERSIONER_TOKEN }}
+      VERSIONER_PACKAGES_TOKEN: ${{ secrets.VERSIONER_PACKAGES_TOKEN }}
